@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080';
+const BACKEND_URL = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.API_BASE_URL || '';
 
 // In-memory mock store for fallback when backend is unreachable
 interface MockJob {
@@ -290,7 +290,9 @@ async function handleMockFallback(req: NextRequest, slug: string[]): Promise<Nex
 
 async function proxyRequest(req: NextRequest, slug: string[] = []) {
   const path = slug.length > 0 ? slug.join('/') : '';
-  const targetUrl = new URL(`/api/notes/${path}${req.nextUrl.search}`, BACKEND_URL);
+  const targetUrl = BACKEND_URL
+    ? new URL(`/api/notes/${path}${req.nextUrl.search}`, BACKEND_URL)
+    : null;
 
   if (req.method === 'OPTIONS') {
     return new NextResponse(null, {
@@ -319,6 +321,15 @@ async function proxyRequest(req: NextRequest, slug: string[] = []) {
     }
   }
 
+  if (!targetUrl) {
+    return NextResponse.json(
+      {
+        errorMessage: 'Backend URL is not configured. Set NEXT_PUBLIC_API_BASE_URL or API_BASE_URL to your backend service.',
+      },
+      { status: 502, headers: getCorsHeaders(req.headers.get('origin')) }
+    );
+  }
+
   try {
     const response = await fetch(targetUrl, {
       method: req.method,
@@ -338,7 +349,14 @@ async function proxyRequest(req: NextRequest, slug: string[] = []) {
       headers: responseHeaders,
     });
   } catch (error) {
-    // If backend at http://localhost:8080 is unreachable, use mock fallback
+    if (process.env.NODE_ENV === 'production') {
+      const message = error instanceof Error ? error.message : 'Backend request failed';
+      return NextResponse.json(
+        { errorMessage: `Backend request failed: ${message}` },
+        { status: 502, headers: getCorsHeaders(req.headers.get('origin')) }
+      );
+    }
+
     return handleMockFallback(req, slug);
   }
 }
