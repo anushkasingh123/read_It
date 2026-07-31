@@ -3,6 +3,7 @@ import { API_BASE_URL, type JobStatus } from '@/lib/constants';
 // Types
 export interface Job {
   id: string;
+  jobId?: string;
   title: string;
   status: JobStatus;
   videoUrl?: string;
@@ -24,6 +25,7 @@ export interface ApiResponse<T> {
 }
 
 export interface UploadResponse {
+  id?: string;
   jobId: string;
   status: JobStatus;
 }
@@ -82,16 +84,12 @@ class ApiClient {
   async uploadVideo(file: File, title?: string): Promise<ApiResponse<UploadResponse>> {
     const formData = new FormData();
     formData.append('file', file);
-    if (title) {
-      formData.append('title', title);
+    if (title?.trim()) {
+      formData.append('title', title.trim());
     }
 
     try {
-      const url = title
-        ? `${this.baseUrl}/api/notes/upload?title=${encodeURIComponent(title)}`
-        : `${this.baseUrl}/api/notes/upload`;
-
-      const response = await fetch(url, {
+      const response = await fetch(`${this.baseUrl}/api/notes/upload`, {
         method: 'POST',
         body: formData,
       });
